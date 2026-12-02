@@ -7,6 +7,7 @@ import type { ActionResult } from "@/lib/action-result";
 import { zonedLocalToInstant } from "@/lib/format";
 import { requirePermission } from "@/server/auth/require-membership";
 import { searchActiveDealOptions, type DealOptionDto } from "@/server/deals/deal-views";
+import { cancelDealTask } from "@/server/collections/collections";
 import { completeFollowUp, createFollowUp, updateFollowUp } from "@/server/follow-ups/follow-ups";
 import { runAction } from "@/server/shared/action";
 import { organizationClock } from "@/server/shared/organization-clock";
@@ -102,6 +103,14 @@ export async function completeFollowUpAction(input: {
     });
     refresh(done.dealId);
     return { dealId: done.dealId };
+  });
+}
+
+export async function cancelFollowUpAction(input: { followUpId: string; reason: string }): Promise<ActionResult<{ dealId: string }>> {
+  return runAction(async () => {
+    const cancelled = await cancelDealTask({ headers: await headers(), followUpId: input.followUpId, input: { reason: input.reason } });
+    refresh(cancelled.dealId!);
+    return { dealId: cancelled.dealId! };
   });
 }
 

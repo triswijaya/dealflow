@@ -117,6 +117,8 @@ function describe(event: ActivityDto, ctx: { customerName?: string; dealTitle?: 
     }
     case "follow_up.completed":
       return "menyelesaikan follow-up";
+    case "follow_up.cancelled":
+      return <>membatalkan follow-up{typeof meta.reason === "string" && meta.reason ? `: ${meta.reason}` : ""}</>;
     case "whatsapp.opened":
       return <>membuka WhatsApp{ctx.customerName ? ` ke ${ctx.customerName}` : ""}</>;
     case "invoice.created":
