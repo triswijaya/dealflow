@@ -18,6 +18,7 @@ export default defineConfig({
   test: {
     environment: "node",
     include: ["**/*.integration.test.ts"],
+    globalSetup: ["./src/server/testing/global-setup.ts"],
     env: {
       APP_ENV: "test",
     },
