@@ -7,6 +7,7 @@ import { registerOwner } from "@/server/auth/register-owner";
 import { createCustomer } from "@/server/customers/customers";
 import { createDeal, updateDeal } from "@/server/deals/deals";
 import { db } from "@/server/db/client";
+import { cancelDealTask } from "@/server/collections/collections";
 import { completeFollowUp, createFollowUp } from "@/server/follow-ups/follow-ups";
 import { recordPayment } from "@/server/invoices/payments";
 import { createQuotation, reviseQuotation, transitionQuotationStatus } from "./quotations";
@@ -388,6 +389,30 @@ describe("concurrency", () => {
     });
     // AUD-03: "Duplicate request tidak boleh menghasilkan dua activity
     // untuk satu aksi yang sama."
+    expect(log).toHaveLength(1);
+  });
+
+  it("FUP-02: a task cancelled and completed at the same moment ends in exactly one of the two states", async () => {
+    const { ownerCookie, dealId } = await setupOwnerWithDeal();
+    const headers = new Headers({ cookie: ownerCookie });
+    const followUp = await createFollowUp({ headers, input: { dealId, type: "CALL", followUpAt: new Date(Date.now() + 86_400_000).toISOString() } });
+
+    const results = await Promise.allSettled([
+      completeFollowUp({ headers, followUpId: followUp.id, expectedVersion: followUp.version, input: {} }),
+      cancelDealTask({ headers, followUpId: followUp.id, input: { reason: "Tidak relevan lagi" } }),
+    ]);
+
+    // Either order is legitimate; what must not happen is both succeeding (the table's CHECK would
+    // reject the row, and a half-applied pair of activities would be left behind) or a raw error.
+    expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
+    const rejected = results.find((r): r is PromiseRejectedResult => r.status === "rejected")!;
+    expect(String(rejected.reason)).toMatch(/modified by someone else|cannot be cancelled|was cancelled/);
+
+    const row = await db.query.followUps.findFirst({ where: (f, { eq }) => eq(f.id, followUp.id) });
+    expect([row!.completedAt, row!.cancelledAt].filter((value) => value !== null)).toHaveLength(1);
+    const log = await db.query.activities.findMany({
+      where: (a, { and: andOp, eq: eqOp, inArray }) => andOp(eqOp(a.dealId, dealId), eqOp(a.entityType, "follow_up"), inArray(a.eventType, ["completed", "cancelled"])),
+    });
     expect(log).toHaveLength(1);
   });
 });
