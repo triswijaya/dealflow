@@ -4,21 +4,25 @@ DealFlow is a sales-to-cash tool for small and medium B2B businesses that curren
 
 ## Status
 
-In active development. The sales-to-cash flow is built end to end, backend and web interface, and covered by unit and integration tests. What remains is release work: browser E2E tests, monitoring, CI/CD and the live deployment (see `requirement.md` section 20).
+In active development. The sales-to-cash flow is built end to end, backend and web interface, and covered by unit, integration and browser tests. What remains is release work: Sentry, the live deployment and a restore drill (see [docs/release-checklist.md](docs/release-checklist.md) and `requirement.md` section 20).
 
 | Area | State |
 |---|---|
 | Auth, organizations, roles (Owner, Admin, Sales, Finance), invitations | Done (register, login, onboarding, forgot/reset password, verify email, accept invitation) |
-| Customers | Done (list, search, detail, add/edit) |
-| Deals and pipeline (NEW, CONTACTED, QUALIFIED, QUOTATION, NEGOTIATION, WON/LOST) | Done (board, list, detail, stage dialogs, activity timeline) |
-| Quotations (revisions, status, PDF) | Done (editor, versions and compare, PDF) |
-| Follow-ups and WhatsApp links | Done |
-| Invoices and manual payments | Done (partial payments, overdue) |
+| Customers and contacts | Done (list, search, detail, contacts with a primary one, optional NPWP, duplicate warning) |
+| Deals and pipeline (PROSPECT, PROPOSAL, NEGOTIATION, COMMITMENT, WON/LOST, on hold) | Done (board, list, detail, free moves between active stages, hold/resume, reopen, deal health, activity timeline) |
+| Quotations (revisions, status, PDF, email) | Done (editor, versions and compare, PDF, send by email) |
+| Follow-ups, collection tasks and WhatsApp links | Done (sales tasks, promise to pay, work queue, cancel with a reason) |
+| Orders and payment terms (termin) | Done (confirm a won deal, amendments, further orders, direct orders) |
+| Invoices, receipts and settlements | Done (one invoice per termin, void, receipts with allocation, withholding tax, write-off, reversal, refund, customer credit) |
+| Reports and CSV export | Done (bookings, billed, cash, ready to bill, receivables aging, customer credit, win rate) |
 | Dashboard, global search, settings, members | Done (role-specific dashboards) |
+| Email outbox and scheduled jobs | Done (transactional outbox, Vercel Cron for the outbox and the daily summary) |
 | Landing page | Done (interactive product story, pricing preview) |
 | Seeded demo data | Done (`pnpm db:seed`) |
-| Browser E2E (Playwright) | Landing, health, security headers, SEO, login, the Sales to Finance hand-off with a tenant-isolation check, and an axe accessibility scan (WCAG 2.1 A and AA) of public and signed-in screens; runs in CI |
-| Security headers and CSP, structured logging with redaction, dependency audit in CI | Done |
+| Browser E2E (Playwright) | Landing, health, security headers, SEO, login, the Sales to Finance hand-off with a tenant-isolation check, deal follow-ups, drag on the pipeline, and an axe accessibility scan (WCAG 2.1 A and AA) of public and signed-in screens; runs in CI |
+| Security headers and CSP, structured logging with redaction, dependency audit, `pnpm reconcile` in CI | Done |
+| File attachments (ATT-01) | Not started (needs a storage bucket and credentials that CI cannot exercise) |
 | Sentry, live deployment | Not started |
 
 ## Stack
@@ -68,15 +72,18 @@ pnpm db:generate
 pnpm db:migrate
 pnpm db:check
 pnpm db:seed
+pnpm reconcile
 ```
 
-`test:integration` and the `db:*` commands need `docker compose up -d db` running first. The schema covers Better Auth's tables plus the business tables (customers, deals, activities, follow-ups, quotations, invoices, payments).
+`pnpm reconcile` re-checks the order, invoice and money invariants from the data and exits 1 on any error (`--organization <id>` limits it to one organization).
+
+`test:integration` and the `db:*` commands need `docker compose up -d db` running first. The schema covers Better Auth's tables plus the business tables (customers and contacts, deals, orders and termin, quotations, invoices, receipts and settlements, follow-ups and collection tasks, activities, audit events, the email outbox).
 
 ## Demo data
 
 `pnpm db:seed` builds a fictional company, **NusaTech Solutions** (CCTV, networking and office IT), through the same service functions the app uses, so every status, total and activity row follows the real business rules. It creates:
 
-- 24 customers, 24 deals (15 active across all five stages, 6 won, 3 lost with reasons), 17 quotations (draft, sent, accepted, rejected, expired and an R0 to R2 revision family), 5 invoices (paid, partially paid, unpaid, overdue, partially paid and overdue) with payments by bank transfer, cash and other, and follow-ups that are overdue, due today, upcoming and completed.
+- Customers with contacts, active deals across the four pipeline stages (one of them on hold), won deals with orders and termin plans, lost deals with reasons, quotations (draft, sent, accepted, rejected, expired and a revision family), invoices (paid, partially paid, unpaid, overdue) with receipts and settlements, and follow-ups that are overdue, due today, upcoming and completed.
 - Five accounts for the roles, plus a second organization (Kreasi Cipta Digital) for showing tenant isolation. All share one demo password, the `DEMO_PASSWORD` constant in `scripts/seed/data.ts`.
 
 | Role | Account |
@@ -92,7 +99,7 @@ Everything is invented: company names, people, `.test` email addresses, and phon
 - Dates are relative to an anchor date (today in Jakarta). For a fixed demo, set `SEED_ANCHOR_DATE=YYYY-MM-DD` (not in the future).
 - The seed refuses to run unless `APP_ENV` is `local`, `test` or `demo`.
 - If the demo already exists the seed stops. `pnpm db:seed --reset` empties **every table** first and then rebuilds it; it only runs against a local database host (or `APP_ENV=demo`).
-- The services stamp every row with the moment the seed runs, so the seed then moves each deal's history back in time: customers were added 20 to 60 days ago, each deal's sales story ends on the day its invoice was issued (or it closed), and payments are dated on the day they were paid. Events inside one deal stay in order, but a deal's sales steps all share one day.
+- The services stamp every row with the moment the seed runs, so the seed then moves each deal's history back in time: customers were added 20 to 60 days ago, each deal's sales story ends on the day its invoice was issued (or it closed), and receipts are dated on the day they came in. Events inside one deal stay in order, but a deal's sales steps all share one day.
 
 ### End-to-end tests
 
@@ -108,7 +115,7 @@ Locally the tests use your installed Google Chrome, so nothing is downloaded. `p
 
 Two things to know when running it by hand:
 
-- The hand-off test records a payment, so reseed (`pnpm db:seed --reset`) before every run against the same database.
+- The hand-off test records a payment and a follow-up test cancels one, so reseed (`pnpm db:seed --reset`) before every run against the same database.
 - Better Auth limits sign-in to 3 per 10 seconds per IP in a production build and that limit stays on, so the tests pause between sign-ins (`tests/e2e/helpers.ts`). A full run takes about 20 seconds.
 
 CI runs the same steps on a throwaway PostgreSQL service and uploads the Playwright report when a run fails.
