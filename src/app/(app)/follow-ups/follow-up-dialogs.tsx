@@ -18,6 +18,7 @@ import type { FollowUpRowDto } from "@/server/follow-ups/follow-up-views";
 import { buildWhatsAppDeepLink, renderFollowUpMessage } from "@/server/whatsapp/message";
 import type { WhatsAppComposerDto } from "@/server/whatsapp/whatsapp";
 import {
+  cancelFollowUpAction,
   completeFollowUpAction,
   getWhatsAppComposerAction,
   recordWhatsAppOpenedAction,
@@ -400,6 +401,61 @@ function CompleteBody({ followUp, timezone, onClose }: { followUp: FollowUpRowDt
           router.refresh();
         }}
       />
+    </>
+  );
+}
+
+export function CancelFollowUpDialog({ open, onClose, followUp }: { open: boolean; onClose: () => void; followUp: FollowUpRowDto }) {
+  return (
+    <Dialog open={open} onClose={onClose} title="Batalkan follow-up">
+      <CancelBody followUp={followUp} onClose={onClose} />
+    </Dialog>
+  );
+}
+
+function CancelBody({ followUp, onClose }: { followUp: FollowUpRowDto; onClose: () => void }) {
+  const router = useRouter();
+  const toast = useToast();
+  const [reason, setReason] = useState("");
+  const [formError, setFormError] = useState<string | null>(null);
+  const [pending, setPending] = useState(false);
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setFormError(null);
+    setPending(true);
+    const result = await cancelFollowUpAction({ followUpId: followUp.id, reason });
+    setPending(false);
+    if (result.ok) {
+      onClose();
+      toast("Follow-up dibatalkan", "success");
+      router.refresh();
+      return;
+    }
+    setFormError(result.error.message);
+  }
+
+  return (
+    <>
+      <form onSubmit={submit} noValidate>
+        <div className="stack">
+          <p style={{ margin: 0 }}>
+            Follow-up {followUpTypeLabel(followUp.type)} untuk {followUp.customerName} tidak akan muncul lagi di daftar aktif. Riwayatnya tetap tersimpan.
+          </p>
+          <Field label="Alasan (opsional)" htmlFor="cancel-reason" hint={`${reason.length.toLocaleString("id-ID")} / 1.000 karakter`}>
+            <Textarea id="cancel-reason" value={reason} maxLength={1000} onChange={(event) => setReason(event.target.value)} placeholder="mis. Customer sudah menghubungi lebih dulu" />
+          </Field>
+          {formError ? <Alert tone="error">{formError}</Alert> : null}
+        </div>
+        <DialogFooter>
+          <Button variant="tertiary" onClick={onClose}>
+            Kembali
+          </Button>
+          <Button type="submit" variant="destructive" pending={pending} pendingText="Membatalkan...">
+            Batalkan follow-up
+          </Button>
+        </DialogFooter>
+      </form>
     </>
   );
 }

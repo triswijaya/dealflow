@@ -9,7 +9,7 @@ import { Menu, MenuItem } from "@/components/ui/menu";
 import { daysUntil, formatDate, formatDateTime, formatRelative, formatRupiah, formatTime, zonedDateString } from "@/lib/format";
 import { followUpTypeLabel } from "@/lib/labels";
 import type { FollowUpRowDto } from "@/server/follow-ups/follow-up-views";
-import { CompleteFollowUpDialog, FollowUpFormDialog, WhatsAppDialog } from "./follow-up-dialogs";
+import { CancelFollowUpDialog, CompleteFollowUpDialog, FollowUpFormDialog, WhatsAppDialog } from "./follow-up-dialogs";
 
 const lowerFirst = (text: string) => text.charAt(0).toLowerCase() + text.slice(1);
 
@@ -34,9 +34,9 @@ export function FollowUpItem({
   /** The dashboard's short form: customer only, no "Buka deal" and no menu. */
   compact?: boolean;
 }) {
-  const [dialog, setDialog] = useState<"complete" | "edit" | "whatsapp" | null>(null);
+  const [dialog, setDialog] = useState<"complete" | "edit" | "whatsapp" | "cancel" | null>(null);
   const [open, setOpen] = useState(false);
-  const show = (next: "complete" | "edit" | "whatsapp") => {
+  const show = (next: "complete" | "edit" | "whatsapp" | "cancel") => {
     setDialog(next);
     setOpen(true);
   };
@@ -138,6 +138,7 @@ export function FollowUpItem({
         {canAct && !compact ? (
           <Menu label="Menu tindakan">
             <MenuItem onSelect={() => show("edit")}>Edit/jadwalkan ulang</MenuItem>
+            {done ? null : <MenuItem onSelect={() => show("cancel")}>Batalkan follow-up</MenuItem>}
             <MenuItem href={`/customers/${row.customerId}`}>Lihat customer</MenuItem>
           </Menu>
         ) : null}
@@ -145,6 +146,7 @@ export function FollowUpItem({
 
       {dialog === "complete" ? <CompleteFollowUpDialog open={open} onClose={() => setOpen(false)} followUp={row} timezone={timezone} /> : null}
       {dialog === "edit" ? <FollowUpFormDialog open={open} onClose={() => setOpen(false)} timezone={timezone} followUp={row} /> : null}
+      {dialog === "cancel" ? <CancelFollowUpDialog open={open} onClose={() => setOpen(false)} followUp={row} /> : null}
       {dialog === "whatsapp" ? <WhatsAppDialog open={open} onClose={() => setOpen(false)} dealId={row.dealId} timezone={timezone} /> : null}
     </div>
   );

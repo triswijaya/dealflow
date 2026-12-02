@@ -41,3 +41,22 @@ test("a won deal takes a further order with its own termin plan", async ({ page 
   await expect(page.getByText("Pesanan tambahan dan rencana terminnya dibuat.")).toBeVisible();
   await expect(orderLinks).toHaveCount(before + 1);
 });
+
+test("a follow-up that no longer matters is cancelled with a reason and leaves the list", async ({ page }) => {
+  await signInAndWait(page, "owner");
+  await page.goto("/follow-ups?tab=terlambat");
+
+  const tab = page.getByRole("link", { name: /^Terlambat \(\d+\)$/ });
+  const before = Number(/\((\d+)\)/.exec(await tab.innerText())![1]);
+  expect(before).toBeGreaterThan(0);
+
+  await page.locator(".follow").first().getByRole("button", { name: "Menu tindakan" }).click();
+  await page.getByRole("menuitem", { name: "Batalkan follow-up" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("Alasan (opsional)").fill("Customer sudah menghubungi lebih dulu");
+  await dialog.getByRole("button", { name: "Batalkan follow-up" }).click();
+
+  await expect(dialog).toBeHidden();
+  await expect(page.getByText("Follow-up dibatalkan")).toBeVisible();
+  await expect(page.getByRole("link", { name: `Terlambat (${before - 1})` })).toBeVisible();
+});
