@@ -3,8 +3,9 @@ allowBuilds:
   sharp: false
   unrs-resolver: false
 
-# Security: pull transitive packages up to their patched releases (pnpm audit, 2026-10-17).
-# Both releases are more than two weeks old. Drop these once next and postcss pin them.
+# Security: pull transitive packages up to their patched releases (pnpm audit, 2026-10-17; vite 2026-12-09).
+# Every release here is more than two weeks old. Drop these once next, postcss and vitest pin them.
 overrides:
   sharp: 0.35.5
   source-map-js: 1.2.2
+  vite: 8.3.5
