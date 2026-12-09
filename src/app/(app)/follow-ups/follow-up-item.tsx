@@ -137,8 +137,12 @@ export function FollowUpItem({
         )}
         {canAct && !compact ? (
           <Menu label="Menu tindakan">
-            <MenuItem onSelect={() => show("edit")}>Edit/jadwalkan ulang</MenuItem>
-            {done ? null : <MenuItem onSelect={() => show("cancel")}>Batalkan follow-up</MenuItem>}
+            {done ? null : (
+              <>
+                <MenuItem onSelect={() => show("edit")}>Edit/jadwalkan ulang</MenuItem>
+                <MenuItem onSelect={() => show("cancel")}>Batalkan follow-up</MenuItem>
+              </>
+            )}
             <MenuItem href={`/customers/${row.customerId}`}>Lihat customer</MenuItem>
           </Menu>
         ) : null}
